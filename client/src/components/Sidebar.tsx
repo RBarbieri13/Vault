@@ -1,11 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ToolModal } from './ToolModal';
+import { AddToolWizard } from './AddToolWizard';
 import { ModeToggle } from './mode-toggle';
+import { CategoryTree } from './CategoryTree';
 import {
   Search, Plus, MoreHorizontal, Star, ChevronRight, ChevronDown,
   Box, Bot, Image, Code, Pen, Telescope, Zap, Sparkles, Folder,
@@ -326,6 +327,47 @@ export function Sidebar({ className }: { className?: string }) {
     }
   };
 
+  // Category tree handlers
+  const handleSelectCategory = useCallback((categoryId: string | null) => {
+    dispatch({ type: 'SET_CATEGORY_FILTER', payload: { categoryId } });
+  }, [dispatch]);
+
+  const handleCreateCategory = useCallback(async (name: string, parentId: string | null) => {
+    try {
+      await apiMutations.createCategory(name, parentId);
+      toast({ title: "Category Created", description: `"${name}" has been created.` });
+    } catch (error) {
+      toast({ variant: "destructive", title: "Error", description: "Failed to create category." });
+    }
+  }, [apiMutations]);
+
+  const handleRenameCategory = useCallback(async (categoryId: string, newName: string) => {
+    try {
+      await apiMutations.updateCategory(categoryId, { name: newName });
+      toast({ title: "Category Renamed", description: `Category renamed to "${newName}".` });
+    } catch (error) {
+      toast({ variant: "destructive", title: "Error", description: "Failed to rename category." });
+    }
+  }, [apiMutations]);
+
+  const handleDeleteCategory = useCallback(async (categoryId: string) => {
+    try {
+      await apiMutations.deleteCategory(categoryId);
+      toast({ title: "Category Deleted", description: "Category has been removed." });
+    } catch (error) {
+      toast({ variant: "destructive", title: "Error", description: "Failed to delete category." });
+    }
+  }, [apiMutations]);
+
+  const handleMoveCategory = useCallback(async (categoryId: string, newParentId: string | null) => {
+    try {
+      await apiMutations.updateCategory(categoryId, { parentId: newParentId || undefined });
+      toast({ title: "Category Moved", description: "Category has been moved." });
+    } catch (error) {
+      toast({ variant: "destructive", title: "Error", description: "Failed to move category." });
+    }
+  }, [apiMutations]);
+
   // Render By Type view
   const renderByTypeView = () => (
     <div className="mb-2">
@@ -427,63 +469,19 @@ export function Sidebar({ className }: { className?: string }) {
     </div>
   );
 
-  // Render By Category view
+  // Render By Category view - using CategoryTree component
   const renderByCategoryView = () => (
-    <div className="mb-2">
-      {categoryTree.length === 0 ? (
-        <div className="px-4 py-3 text-[12px] text-sidebar-foreground/50 italic">
-          No categories yet. Add one from the menu.
-        </div>
-      ) : (
-        categoryTree.map(cat => {
-          const IconComponent = getIconForName(cat.name);
-          const isExpanded = expandedCategories[cat.id] ?? false;
-
-          return (
-            <React.Fragment key={cat.id}>
-              <SidebarItem
-                id={cat.id}
-                label={cat.name}
-                icon={<IconComponent className="w-3.5 h-3.5" />}
-                count={cat.toolCount}
-                isExpanded={isExpanded}
-                hasChildren={cat.toolCount > 0}
-                depth={1}
-                onToggle={() => toggleCategory(cat.id)}
-              />
-              {isExpanded && cat.tools.length > 0 && (
-                <div>
-                  {cat.tools.map(tool => (
-                    <SidebarItem
-                      key={tool.id}
-                      id={tool.id}
-                      label={tool.name}
-                      icon={<span className="text-[10px]">{tool.icon || '◎'}</span>}
-                      isSelected={state.selectedToolId === tool.id}
-                      depth={2}
-                      onClick={() => handleSelectTool(tool.id)}
-                    />
-                  ))}
-                </div>
-              )}
-            </React.Fragment>
-          );
-        })
-      )}
-
-      {/* Add Category button */}
-      <button
-        onClick={handleAddCategory}
-        className={cn(
-          "flex items-center gap-2 w-full px-4 py-1.5 mt-2",
-          "text-[12px] text-sidebar-foreground/50 hover:text-sidebar-foreground/80",
-          "transition-colors"
-        )}
-      >
-        <FolderPlus className="w-3.5 h-3.5" />
-        <span>Add Category</span>
-      </button>
-    </div>
+    <CategoryTree
+      categories={state.categories}
+      tools={state.tools}
+      selectedCategoryId={state.categoryFilter}
+      onSelectCategory={handleSelectCategory}
+      onCreateCategory={handleCreateCategory}
+      onRenameCategory={handleRenameCategory}
+      onDeleteCategory={handleDeleteCategory}
+      onMoveCategory={handleMoveCategory}
+      className="mb-2"
+    />
   );
 
   return (
@@ -637,7 +635,7 @@ export function Sidebar({ className }: { className?: string }) {
         </div>
       </ScrollArea>
 
-      <ToolModal isOpen={isAddToolOpen} onClose={() => setIsAddToolOpen(false)} />
+      <AddToolWizard isOpen={isAddToolOpen} onClose={() => setIsAddToolOpen(false)} />
     </div>
   );
 }

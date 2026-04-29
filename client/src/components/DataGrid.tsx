@@ -3,6 +3,8 @@ import { useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Tool, getTypeColor, getTagColor, SortField, GroupBy } from '@/lib/data';
 import { MiniSparkline } from './Sparkline';
+import { TagsCell } from './TagsCell';
+import { SourceLink } from './SourceLink';
 import {
   Star,
   ExternalLink,
@@ -23,6 +25,7 @@ import {
   Tag,
   Plus,
   X,
+  Layers,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -142,12 +145,13 @@ const columns: Column[] = [
   { id: 'num', label: '#', width: '28px', align: 'center' },
   { id: 'checkbox', label: '', width: '24px', align: 'center' },
   { id: 'icon', label: '', width: '28px', align: 'center' },
-  { id: 'name', label: 'Name', width: '110px', sortable: true },
+  { id: 'name', label: 'Name', width: '140px', sortable: true },
+  { id: 'categoryPath', label: 'Category', width: '120px', sortable: true },
   { id: 'type', label: 'Type', width: '72px', sortable: true },
   { id: 'status', label: 'Status', width: '72px' },
-  { id: 'desc', label: 'Desc', width: '1fr' },
-  { id: 'tags', label: 'Tags', width: '90px' },
-  { id: 'source', label: 'Source', width: '90px' },
+  { id: 'desc', label: 'What It Is', width: '1fr' },
+  { id: 'tags', label: 'Tags', width: '100px' },
+  { id: 'source', label: 'Source', width: '100px' },
   { id: 'rating', label: 'Rating', width: '56px', align: 'center' },
   { id: 'access', label: 'Access', width: '36px', align: 'center' },
   { id: 'owner', label: 'Owner', width: '32px', align: 'center' },
@@ -159,6 +163,7 @@ const columns: Column[] = [
 interface DataGridProps {
   tools?: Tool[];
   onSelectTool?: (id: string) => void;
+  onDoubleClickTool?: (id: string) => void;
   selectedToolId?: string | null;
   className?: string;
   selectedRows?: Set<string>;
@@ -230,14 +235,20 @@ interface DraggableRowProps {
   isSelected: boolean;
   isRowChecked: boolean;
   isHovered: boolean;
+  isInCompare: boolean;
   gridTemplateColumns: string;
+  visibleColumnIds: string[];
   onSelect: () => void;
+  onDoubleClick?: () => void;
   onHover: (id: string | null) => void;
   onTogglePin: (tool: Tool, e: React.MouseEvent) => void;
   onCopyUrl: (tool: Tool, e: React.MouseEvent) => void;
   onDelete: (tool: Tool, e: React.MouseEvent) => void;
   onToggleRowSelection: () => void;
   onOpenLabelDialog: (tool: Tool) => void;
+  onAddToCompare: (tool: Tool) => void;
+  onRemoveFromCompare: (tool: Tool) => void;
+  compareCount: number;
   localIndex: number;
 }
 
@@ -247,16 +258,24 @@ function DraggableRow({
   isSelected,
   isRowChecked,
   isHovered,
+  isInCompare,
   gridTemplateColumns,
+  visibleColumnIds,
   onSelect,
+  onDoubleClick,
   onHover,
   onTogglePin,
   onCopyUrl,
   onDelete,
   onToggleRowSelection,
   onOpenLabelDialog,
+  onAddToCompare,
+  onRemoveFromCompare,
+  compareCount,
   localIndex,
 }: DraggableRowProps) {
+  // Helper to check if a column should be visible
+  const isColumnVisible = (id: string) => visibleColumnIds.includes(id);
   const {
     attributes,
     listeners,
@@ -297,6 +316,7 @@ function DraggableRow({
         localIndex % 2 === 1 && !isSelected && !isRowChecked && "bg-foreground/[0.02]"
       )}
       onClick={onSelect}
+      onDoubleClick={onDoubleClick}
       onMouseEnter={() => onHover(tool.id)}
       onMouseLeave={() => onHover(null)}
       {...attributes}
@@ -313,7 +333,7 @@ function DraggableRow({
         >
           <GripVertical className="w-3 h-3" />
         </span>
-        <span className="text-[9px] text-muted-foreground font-mono">{rowNum}</span>
+        <span className="text-[10px] text-foreground/60 font-mono">{rowNum}</span>
       </div>
 
       {/* Checkbox */}
@@ -349,134 +369,125 @@ function DraggableRow({
       </div>
 
       {/* Name */}
-      <div className="flex items-center gap-1 min-w-0 px-1">
-        <span className="text-[10px] font-medium text-foreground truncate">
-          {tool.name}
-        </span>
-        {isHovered && (
-          <a
-            href={tool.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex-shrink-0 text-muted-foreground hover:text-primary"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <ExternalLink className="w-2.5 h-2.5" />
-          </a>
-        )}
-      </div>
+      {isColumnVisible('name') && (
+        <div className="flex items-center gap-1 min-w-0 px-1">
+          <span className="text-[12px] font-medium text-foreground truncate">
+            {tool.name}
+          </span>
+          {isHovered && (
+            <a
+              href={tool.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-shrink-0 text-muted-foreground hover:text-primary"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* Category Path */}
+      {isColumnVisible('categoryPath') && (
+        <div className="flex items-center px-1">
+          <span className="text-[11px] text-foreground/70 truncate">
+            {tool.categoryId || 'Uncategorized'}
+          </span>
+        </div>
+      )}
 
       {/* Type badge */}
-      <div className="flex items-center px-1">
-        <span
-          className="text-[8px] font-semibold px-1.5 py-0.5 rounded truncate uppercase border"
-          style={{
-            backgroundColor: `${typeColor.bg}50`,
-            color: typeColor.text,
-            borderColor: `${typeColor.text}30`
-          }}
-        >
-          {tool.type}
-        </span>
-      </div>
+      {isColumnVisible('type') && (
+        <div className="flex items-center px-1">
+          <span
+            className="text-[10px] font-semibold px-1.5 py-0.5 rounded truncate uppercase border"
+            style={{
+              backgroundColor: `${typeColor.bg}50`,
+              color: typeColor.text,
+              borderColor: `${typeColor.text}30`
+            }}
+          >
+            {tool.type}
+          </span>
+        </div>
+      )}
 
       {/* Status */}
-      <div className="flex items-center gap-1 px-1">
-        <span className="text-[9px]" style={{ color: statusDisplay.color }}>
-          {statusDisplay.icon}
-        </span>
-        <span className="text-[9px] text-muted-foreground truncate">
-          {statusDisplay.label}
-        </span>
-      </div>
+      {isColumnVisible('status') && (
+        <div className="flex items-center gap-1 px-1">
+          <span className="text-[10px]" style={{ color: statusDisplay.color }}>
+            {statusDisplay.icon}
+          </span>
+          <span className="text-[10px] text-foreground/70 truncate">
+            {statusDisplay.label}
+          </span>
+        </div>
+      )}
 
       {/* Description */}
-      <div className="flex items-center min-w-0 px-1">
-        <span className="text-[9px] text-muted-foreground truncate">
-          {tool.summary}
-        </span>
-      </div>
+      {isColumnVisible('desc') && (
+        <div className="flex items-center min-w-0 px-1">
+          <span className="text-[11px] text-foreground/80 truncate">
+            {tool.summary}
+          </span>
+        </div>
+      )}
 
       {/* Tags + Custom Labels */}
-      <div className="flex items-center gap-0.5 overflow-hidden px-1 group/tags">
-        {/* Custom Labels first */}
-        {tool.customLabels?.slice(0, 1).map(label => {
-          const labelColor = getLabelColor(label);
-          return (
-            <span
-              key={`label-${label}`}
-              className="text-[7px] font-medium px-1.5 py-0.5 rounded truncate flex items-center gap-0.5"
-              style={{
-                backgroundColor: labelColor.bg,
-                color: labelColor.text,
-              }}
-            >
-              <Tag className="w-2 h-2" />
-              {label}
-            </span>
-          );
-        })}
-        {/* Regular Tags */}
-        {tool.tags?.slice(0, tool.customLabels?.length ? 1 : 2).map(tag => {
-          const tagColor = getTagColor(tag);
-          return (
-            <span
-              key={tag}
-              className="text-[7px] font-medium px-1.5 py-0.5 rounded truncate border"
-              style={{
-                backgroundColor: `${tagColor.bg}60`,
-                color: tagColor.text,
-                borderColor: `${tagColor.text}25`
-              }}
-            >
-              {tag}
-            </span>
-          );
-        })}
-        {((tool.tags?.length || 0) + (tool.customLabels?.length || 0)) > 2 && (
-          <span
-            className="text-[7px] text-muted-foreground bg-foreground/5 px-1.5 py-0.5 rounded cursor-pointer hover:bg-foreground/10 hover:text-foreground transition-colors"
-            title={[...(tool.customLabels || []), ...(tool.tags || [])].slice(2).join(', ')}
-          >
-            +{(tool.tags?.length || 0) + (tool.customLabels?.length || 0) - 2}
-          </span>
-        )}
-      </div>
+      {isColumnVisible('tags') && (
+        <div className="flex items-center overflow-hidden px-1">
+          <TagsCell
+            tags={tool.tags || []}
+            customLabels={tool.customLabels}
+            maxVisible={2}
+          />
+        </div>
+      )}
 
       {/* Source */}
-      <div className="flex items-center gap-1 px-1">
-        <span className="text-[8px]">🔗</span>
-        <span className="text-[9px] text-muted-foreground truncate">{getSourceDomain(tool.url)}</span>
-      </div>
+      {isColumnVisible('source') && (
+        <div className="flex items-center px-1">
+          <SourceLink url={tool.url} />
+        </div>
+      )}
 
       {/* Rating (stars) */}
-      <div className="flex justify-center items-center">
-        <span className="text-[8px] text-yellow-500 tracking-[-1px]">
-          {'★'.repeat(Math.min(5, Math.ceil((tool.usage || 50) / 20)))}
-          {'☆'.repeat(5 - Math.min(5, Math.ceil((tool.usage || 50) / 20)))}
-        </span>
-      </div>
+      {isColumnVisible('rating') && (
+        <div className="flex justify-center items-center">
+          <span className="text-[10px] text-yellow-500 tracking-[-1px]">
+            {'★'.repeat(Math.min(5, Math.ceil((tool.usage || 50) / 20)))}
+            {'☆'.repeat(5 - Math.min(5, Math.ceil((tool.usage || 50) / 20)))}
+          </span>
+        </div>
+      )}
 
       {/* Access */}
-      <div className="flex justify-center items-center">
-        <AccessIcon className="w-3 h-3" style={{ color: access.color }} />
-      </div>
+      {isColumnVisible('access') && (
+        <div className="flex justify-center items-center">
+          <AccessIcon className="w-3 h-3" style={{ color: access.color }} />
+        </div>
+      )}
 
       {/* Owner */}
-      <div className="flex justify-center items-center">
-        <div
-          className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-semibold text-white"
-          style={{ backgroundColor: owner.color }}
-          title={owner.name}
-        >
-          {owner.initials}
+      {isColumnVisible('owner') && (
+        <div className="flex justify-center items-center">
+          <div
+            className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-semibold text-white"
+            style={{ backgroundColor: owner.color }}
+            title={owner.name}
+          >
+            {owner.initials}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Modified */}
-      <div className="flex justify-center items-center">
-        <span className="text-[9px] text-muted-foreground">{formatModified(tool.createdAt)}</span>
-      </div>
+      {isColumnVisible('modified') && (
+        <div className="flex justify-center items-center">
+          <span className="text-[10px] text-foreground/60">{formatModified(tool.createdAt)}</span>
+        </div>
+      )}
 
       {/* Actions */}
       <div className="flex justify-center items-center">
@@ -494,7 +505,30 @@ function DraggableRow({
               <MoreHorizontal className="w-3 h-3" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-36">
+          <DropdownMenuContent align="end" className="w-40">
+            {isInCompare ? (
+              <DropdownMenuItem
+                onClick={(e) => { e.stopPropagation(); onRemoveFromCompare(tool); }}
+                className="text-[10px] text-primary"
+              >
+                <Layers className="w-3 h-3 mr-2" />
+                Remove from Compare
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                onClick={(e) => { e.stopPropagation(); onAddToCompare(tool); }}
+                className="text-[10px]"
+                disabled={compareCount >= 4}
+              >
+                <Layers className="w-3 h-3 mr-2" />
+                Add to Compare
+                {compareCount > 0 && (
+                  <span className="ml-auto text-[8px] text-muted-foreground">
+                    {compareCount}/4
+                  </span>
+                )}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               onClick={(e) => { e.stopPropagation(); onOpenLabelDialog(tool); }}
               className="text-[10px]"
@@ -538,6 +572,7 @@ function DraggableRow({
 export function DataGrid({
   tools: propTools,
   onSelectTool,
+  onDoubleClickTool,
   selectedToolId,
   className,
   selectedRows: externalSelectedRows,
@@ -658,8 +693,27 @@ export function DataGrid({
       });
     }
 
+    // Category filter - include tools in selected category and all child categories
+    if (state.categoryFilter) {
+      const getCategoryAndChildIds = (parentId: string): Set<string> => {
+        const ids = new Set<string>([parentId]);
+        const addChildren = (catId: string) => {
+          state.categories.forEach(cat => {
+            if (cat.parentId === catId && !ids.has(cat.id)) {
+              ids.add(cat.id);
+              addChildren(cat.id);
+            }
+          });
+        };
+        addChildren(parentId);
+        return ids;
+      };
+      const validCategoryIds = getCategoryAndChildIds(state.categoryFilter);
+      tools = tools.filter(t => validCategoryIds.has(t.categoryId));
+    }
+
     return tools;
-  }, [allTools, state.searchQuery, state.typeFilter, state.statusFilter, state.tagFilters, state.dateFilter, state.activeFilter]);
+  }, [allTools, state.searchQuery, state.typeFilter, state.statusFilter, state.tagFilters, state.dateFilter, state.activeFilter, state.categoryFilter, state.categories]);
 
   // Sort tools using global state
   const sortedTools = useMemo(() => {
@@ -822,6 +876,12 @@ export function DataGrid({
     }
   };
 
+  const handleDoubleClickRow = (id: string) => {
+    if (onDoubleClickTool) {
+      onDoubleClickTool(id);
+    }
+  };
+
   // Drag and drop handlers
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -924,7 +984,37 @@ export function DataGrid({
     }
   }, [labelDialogTool, apiMutations]);
 
-  const gridTemplateColumns = columns.map(c => c.width).join(' ');
+  // Compare handlers
+  const handleAddToCompare = useCallback((tool: Tool) => {
+    if (state.compareToolIds.length >= 4) {
+      toast({
+        variant: "destructive",
+        title: "Compare Limit",
+        description: "You can only compare up to 4 tools at a time.",
+      });
+      return;
+    }
+    dispatch({ type: 'ADD_TO_COMPARE', payload: { id: tool.id } });
+    toast({
+      title: "Added to Compare",
+      description: `${tool.name} added to comparison.`,
+    });
+  }, [dispatch, state.compareToolIds.length]);
+
+  const handleRemoveFromCompare = useCallback((tool: Tool) => {
+    dispatch({ type: 'REMOVE_FROM_COMPARE', payload: { id: tool.id } });
+    toast({
+      title: "Removed from Compare",
+      description: `${tool.name} removed from comparison.`,
+    });
+  }, [dispatch]);
+
+  // Filter columns based on visibility settings (always show num, checkbox, icon, actions)
+  const alwaysVisibleColumns = ['num', 'checkbox', 'icon', 'actions'];
+  const filteredColumns = columns.filter(col =>
+    alwaysVisibleColumns.includes(col.id) || visibleColumns[col.id as keyof typeof visibleColumns]
+  );
+  const gridTemplateColumns = filteredColumns.map(c => c.width).join(' ');
   const isAllSelected = sortedTools.length > 0 && sortedTools.every(t => selectedRows.has(t.id));
 
   // Get active tool for drag overlay
@@ -947,11 +1037,11 @@ export function DataGrid({
         className={cn(
           "grid items-center gap-0 px-2 h-[28px] min-h-[28px]",
           "bg-card border-b border-border",
-          "text-[9px] font-semibold uppercase tracking-[0.04em] text-muted-foreground"
+          "text-[10px] font-semibold uppercase tracking-[0.04em] text-foreground/70"
         )}
         style={{ gridTemplateColumns }}
       >
-        {columns.map(col => (
+        {filteredColumns.map(col => (
           <div
             key={col.id}
             className={cn(
@@ -1068,6 +1158,7 @@ export function DataGrid({
                     const isSelected = (selectedToolId || state.selectedToolId) === tool.id;
                     const isRowChecked = selectedRows.has(tool.id);
                     const isHovered = hoveredRow === tool.id;
+                    const isInCompare = state.compareToolIds.includes(tool.id);
 
                     return (
                       <DraggableRow
@@ -1077,14 +1168,20 @@ export function DataGrid({
                         isSelected={isSelected}
                         isRowChecked={isRowChecked}
                         isHovered={isHovered}
+                        isInCompare={isInCompare}
                         gridTemplateColumns={gridTemplateColumns}
+                        visibleColumnIds={filteredColumns.map(c => c.id)}
                         onSelect={() => handleSelectRow(tool.id)}
+                        onDoubleClick={() => handleDoubleClickRow(tool.id)}
                         onHover={setHoveredRow}
                         onTogglePin={handleTogglePin}
                         onCopyUrl={handleCopyUrl}
                         onDelete={handleDelete}
                         onToggleRowSelection={() => toggleRowSelection(tool.id)}
                         onOpenLabelDialog={handleOpenLabelDialog}
+                        onAddToCompare={handleAddToCompare}
+                        onRemoveFromCompare={handleRemoveFromCompare}
+                        compareCount={state.compareToolIds.length}
                         localIndex={localIndex}
                       />
                     );

@@ -4,9 +4,14 @@ import { DataGrid } from '@/components/DataGrid';
 import { Toolbar } from '@/components/Toolbar';
 import { StatusBar } from '@/components/StatusBar';
 import { ToolDetails } from '@/components/ToolDetails';
-import { ToolModal } from '@/components/ToolModal';
+import { AddToolWizard } from '@/components/AddToolWizard';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { KeyboardShortcutsBar } from '@/components/KeyboardShortcutsBar';
+import { SelectionToolbar, CompareIndicator } from '@/components/SelectionToolbar';
+import { CompareDrawer } from '@/components/CompareDrawer';
+import { ToolDetailCard } from '@/components/ToolDetailCard';
+import { CompareView } from '@/components/CompareView';
+import { KanbanView } from '@/components/KanbanView';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import { Menu, Loader2 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -21,8 +26,9 @@ export default function Home() {
   const queryClient = useQueryClient();
   const [isAddToolOpen, setIsAddToolOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(true);
-  const [viewMode, setViewMode] = useState<'table' | 'grid' | 'list'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'grid' | 'list' | 'kanban'>('table');
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
+  const [detailCardToolId, setDetailCardToolId] = useState<string | null>(null);
 
   const handleRefresh = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['categories'] });
@@ -73,7 +79,18 @@ export default function Home() {
     setShowDetails(true);
   }, [dispatch]);
 
+  // Handle double-click to open full detail card
+  const handleToolDoubleClick = useCallback((id: string) => {
+    setDetailCardToolId(id);
+  }, []);
+
+  // Close the detail card
+  const handleCloseDetailCard = useCallback(() => {
+    setDetailCardToolId(null);
+  }, []);
+
   const selectedTool = state.selectedToolId ? state.tools[state.selectedToolId] : null;
+  const detailCardTool = detailCardToolId ? state.tools[detailCardToolId] : null;
 
   if (isLoading) {
     return (
@@ -124,12 +141,21 @@ export default function Home() {
 
         {/* Content with optional details panel */}
         <div className="flex-1 flex overflow-hidden">
-          {selectedTool && showDetails ? (
+          {viewMode === 'kanban' ? (
+            /* Kanban View */
+            <KanbanView
+              groupBy="status"
+              onToolClick={handleSelectTool}
+              onToolDoubleClick={handleToolDoubleClick}
+              className="flex-1"
+            />
+          ) : selectedTool && showDetails ? (
             <ResizablePanelGroup direction="horizontal" className="flex-1">
               {/* Data Grid */}
               <ResizablePanel defaultSize={70} minSize={50}>
                 <DataGrid
                   onSelectTool={handleSelectTool}
+                  onDoubleClickTool={handleToolDoubleClick}
                   selectedToolId={state.selectedToolId}
                   selectedRows={selectedRows}
                   onSelectionChange={setSelectedRows}
@@ -156,6 +182,7 @@ export default function Home() {
           ) : (
             <DataGrid
               onSelectTool={handleSelectTool}
+              onDoubleClickTool={handleToolDoubleClick}
               selectedToolId={state.selectedToolId}
               selectedRows={selectedRows}
               onSelectionChange={setSelectedRows}
@@ -171,8 +198,30 @@ export default function Home() {
         <StatusBar selectedCount={selectedRows.size} />
       </main>
 
-      {/* Add Tool Modal */}
-      <ToolModal isOpen={isAddToolOpen} onClose={() => setIsAddToolOpen(false)} />
+      {/* Add Tool Wizard */}
+      <AddToolWizard isOpen={isAddToolOpen} onClose={() => setIsAddToolOpen(false)} />
+
+      {/* Selection Toolbar - appears when rows are selected */}
+      <SelectionToolbar
+        selectedRows={selectedRows}
+        onClearSelection={() => setSelectedRows(new Set())}
+      />
+
+      {/* Compare Indicator - floating button when compare tools exist */}
+      <CompareIndicator />
+
+      {/* Compare Drawer - side-by-side comparison panel (legacy) */}
+      <CompareDrawer />
+
+      {/* Enhanced Compare View - full modal comparison */}
+      <CompareView />
+
+      {/* Tool Detail Card - slide-in panel for full tool profile */}
+      <ToolDetailCard
+        tool={detailCardTool}
+        isOpen={!!detailCardTool}
+        onClose={handleCloseDetailCard}
+      />
     </div>
   );
 }

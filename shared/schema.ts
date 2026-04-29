@@ -45,6 +45,14 @@ export const tools = pgTable("tools", {
   contentType: text("content_type").notNull().default('tool'),
   // Custom user-defined labels
   customLabels: text("custom_labels").array().notNull().default(sql`ARRAY[]::text[]`),
+  // Enhanced profile fields
+  constraints: text("constraints").array().notNull().default(sql`ARRAY[]::text[]`),
+  workflowPosition: text("workflow_position").notNull().default('production'),
+  pricingTier: text("pricing_tier").notNull().default('freemium'),
+  licenseType: text("license_type").notNull().default('proprietary'),
+  integrations: text("integrations").array().notNull().default(sql`ARRAY[]::text[]`),
+  lastAnalyzedAt: timestamp("last_analyzed_at"),
+  aiConfidence: integer("ai_confidence").default(0),
 }, (table) => [
   // Indexes for frequently queried columns
   index("tools_category_id_idx").on(table.categoryId),
@@ -102,6 +110,15 @@ export type ToolStatus = 'active' | 'inactive' | 'beta' | 'deprecated';
 
 // Content type constants
 export type ContentType = 'tool' | 'website' | 'video' | 'podcast' | 'article';
+
+// Workflow position constants
+export type WorkflowPosition = 'research' | 'ideation' | 'drafting' | 'production' | 'qa' | 'distribution';
+
+// Pricing tier constants
+export type PricingTier = 'free' | 'freemium' | 'paid' | 'enterprise';
+
+// License type constants
+export type LicenseType = 'open-source' | 'proprietary' | 'commercial' | 'mixed';
 
 // Navigation item for hierarchical sidebar
 export interface NavItem {

@@ -5,11 +5,17 @@
 export type ToolType = 'CHATBOT' | 'AGENT' | 'IMAGE' | 'WRITING' | 'CODE' | 'SEARCH' | 'VIDEO' | 'AUDIO' | 'CREATIVE' | 'DEV' | 'RESEARCH';
 export type ToolStatus = 'active' | 'inactive' | 'beta' | 'deprecated';
 export type ContentType = 'tool' | 'website' | 'video' | 'podcast' | 'article';
+export type WorkflowPosition = 'research' | 'ideation' | 'drafting' | 'production' | 'qa' | 'distribution';
+export type PricingTier = 'free' | 'freemium' | 'paid' | 'enterprise';
+export type LicenseType = 'open-source' | 'proprietary' | 'commercial' | 'mixed';
 
 // Type and status constants for dropdowns
 export const TOOL_TYPES: ToolType[] = ['CHATBOT', 'AGENT', 'IMAGE', 'WRITING', 'CODE', 'SEARCH', 'VIDEO', 'AUDIO', 'CREATIVE', 'DEV', 'RESEARCH'];
 export const TOOL_STATUSES: ToolStatus[] = ['active', 'inactive', 'beta', 'deprecated'];
 export const CONTENT_TYPES: ContentType[] = ['tool', 'website', 'video', 'podcast', 'article'];
+export const WORKFLOW_POSITIONS: WorkflowPosition[] = ['research', 'ideation', 'drafting', 'production', 'qa', 'distribution'];
+export const PRICING_TIERS: PricingTier[] = ['free', 'freemium', 'paid', 'enterprise'];
+export const LICENSE_TYPES: LicenseType[] = ['open-source', 'proprietary', 'commercial', 'mixed'];
 
 export type Tool = {
   id: string;
@@ -31,6 +37,14 @@ export type Tool = {
   status: ToolStatus;
   contentType: ContentType;
   customLabels?: string[]; // User-defined custom labels
+  // Enhanced profile fields
+  constraints?: string[]; // Gotchas, limitations
+  workflowPosition?: WorkflowPosition; // Where in workflow this tool fits
+  pricingTier?: PricingTier; // Pricing model
+  licenseType?: LicenseType; // License type
+  integrations?: string[]; // Platform integrations
+  lastAnalyzedAt?: Date | null; // When AI last analyzed
+  aiConfidence?: number; // AI extraction confidence 0-100
 };
 
 export type Category = {
@@ -67,6 +81,7 @@ export type VisibleColumns = {
   access: boolean;
   owner: boolean;
   modified: boolean;
+  categoryPath: boolean;
 };
 
 export type AppState = {
@@ -84,6 +99,7 @@ export type AppState = {
   tagFilters: string[];
   dateFilter: 'all' | 'today' | 'week' | 'month' | 'year';
   contentTypeFilter: ContentType | 'all';
+  categoryFilter: string | null; // Selected category for filtering
   selectedNavSection: string | null;
   lastSyncTime: Date | null;
   // Sort and group state
@@ -91,6 +107,9 @@ export type AppState = {
   sortDirection: SortDirection;
   groupBy: GroupBy;
   visibleColumns: VisibleColumns;
+  // Compare feature state
+  compareToolIds: string[]; // Tools selected for comparison (max 4)
+  isCompareDrawerOpen: boolean;
 };
 
 // Navigation item for hierarchical sidebar

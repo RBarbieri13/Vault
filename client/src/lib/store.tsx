@@ -12,9 +12,11 @@ type Action =
   | { type: 'UPDATE_CATEGORY'; payload: Partial<Category> & { id: string } }
   | { type: 'DELETE_CATEGORY'; payload: { id: string } }
   | { type: 'RENAME_CATEGORY'; payload: { id: string; name: string } }
+  | { type: 'MOVE_CATEGORY'; payload: { id: string; newParentId: string | null } }
   | { type: 'TOGGLE_CATEGORY'; payload: { id: string } }
   | { type: 'TOGGLE_PIN'; payload: { id: string } }
   | { type: 'SELECT_TOOL'; payload: { id: string | null } }
+  | { type: 'SET_CATEGORY_FILTER'; payload: { categoryId: string | null } }
   | { type: 'SET_SEARCH_QUERY'; payload: { query: string } }
   | { type: 'REORDER_TOOLS'; payload: { categoryId: string; newOrder: string[] } }
   | { type: 'IMPORT_DATA'; payload: { categories: Category[]; tools: Record<string, Tool>; collections?: Collection[] } }
@@ -40,7 +42,15 @@ type Action =
   | { type: 'SET_SORT'; payload: { field: SortField; direction: SortDirection } }
   | { type: 'SET_GROUP_BY'; payload: { groupBy: GroupBy } }
   | { type: 'SET_VISIBLE_COLUMNS'; payload: { columns: Partial<VisibleColumns> } }
-  | { type: 'TOGGLE_COLUMN'; payload: { column: keyof VisibleColumns } };
+  | { type: 'TOGGLE_COLUMN'; payload: { column: keyof VisibleColumns } }
+  // Compare actions
+  | { type: 'ADD_TO_COMPARE'; payload: { id: string } }
+  | { type: 'REMOVE_FROM_COMPARE'; payload: { id: string } }
+  | { type: 'CLEAR_COMPARE' }
+  | { type: 'SET_COMPARE_TOOLS'; payload: { ids: string[] } }
+  | { type: 'TOGGLE_COMPARE_DRAWER' }
+  | { type: 'OPEN_COMPARE_DRAWER' }
+  | { type: 'CLOSE_COMPARE_DRAWER' };
 
 // Initial State
 const initialState: AppState = {
@@ -58,6 +68,7 @@ const initialState: AppState = {
   tagFilters: [],
   dateFilter: 'all',
   contentTypeFilter: 'all',
+  categoryFilter: null,
   selectedNavSection: null,
   lastSyncTime: null,
   // Sort and group state
@@ -73,10 +84,14 @@ const initialState: AppState = {
     tags: true,
     source: true,
     rating: true,
-    access: true,
-    owner: true,
-    modified: true,
+    categoryPath: true,
+    access: false,     // Hidden by default
+    owner: false,      // Hidden by default
+    modified: false,   // Hidden by default
   },
+  // Compare feature state
+  compareToolIds: [],
+  isCompareDrawerOpen: false,
 };
 
 // Reducer
@@ -221,6 +236,22 @@ function appReducer(state: AppState, action: Action): AppState {
         lastSyncTime: new Date(),
       };
     }
+    case 'MOVE_CATEGORY': {
+      const { id, newParentId } = action.payload;
+      return {
+        ...state,
+        categories: state.categories.map(c =>
+          c.id === id ? { ...c, parentId: newParentId ?? undefined } : c
+        ),
+        lastSyncTime: new Date(),
+      };
+    }
+    case 'SET_CATEGORY_FILTER': {
+      return {
+        ...state,
+        categoryFilter: action.payload.categoryId,
+      };
+    }
     case 'TOGGLE_CATEGORY': {
       return {
         ...state,
@@ -319,6 +350,7 @@ function appReducer(state: AppState, action: Action): AppState {
         tagFilters: [],
         dateFilter: 'all',
         contentTypeFilter: 'all',
+        categoryFilter: null,
         searchQuery: '',
         activeFilter: 'all',
       };
@@ -384,6 +416,56 @@ function appReducer(state: AppState, action: Action): AppState {
         },
       };
     }
+    // Compare actions
+    case 'ADD_TO_COMPARE': {
+      const { id } = action.payload;
+      // Max 4 tools for comparison
+      if (state.compareToolIds.includes(id) || state.compareToolIds.length >= 4) {
+        return state;
+      }
+      return {
+        ...state,
+        compareToolIds: [...state.compareToolIds, id],
+      };
+    }
+    case 'REMOVE_FROM_COMPARE': {
+      return {
+        ...state,
+        compareToolIds: state.compareToolIds.filter(tid => tid !== action.payload.id),
+      };
+    }
+    case 'CLEAR_COMPARE': {
+      return {
+        ...state,
+        compareToolIds: [],
+        isCompareDrawerOpen: false,
+      };
+    }
+    case 'SET_COMPARE_TOOLS': {
+      // Limit to max 4 tools
+      return {
+        ...state,
+        compareToolIds: action.payload.ids.slice(0, 4),
+      };
+    }
+    case 'TOGGLE_COMPARE_DRAWER': {
+      return {
+        ...state,
+        isCompareDrawerOpen: !state.isCompareDrawerOpen,
+      };
+    }
+    case 'OPEN_COMPARE_DRAWER': {
+      return {
+        ...state,
+        isCompareDrawerOpen: true,
+      };
+    }
+    case 'CLOSE_COMPARE_DRAWER': {
+      return {
+        ...state,
+        isCompareDrawerOpen: false,
+      };
+    }
     default:
       return state;
   }
@@ -398,7 +480,7 @@ interface AppContextType {
     createTool: (tool: Omit<Tool, 'id' | 'createdAt'>) => Promise<void>;
     updateTool: (id: string, updates: Partial<Tool>) => Promise<void>;
     deleteTool: (id: string) => Promise<void>;
-    createCategory: (name: string) => Promise<void>;
+    createCategory: (name: string, parentId?: string | null) => Promise<void>;
     updateCategory: (id: string, updates: Partial<Category>) => Promise<void>;
     deleteCategory: (id: string) => Promise<void>;
   };
@@ -483,11 +565,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
 
   const createCategoryMutation = useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ name, parentId }: { name: string; parentId?: string | null }) => {
       const res = await fetch('/api/categories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, collapsed: false, toolIds: [] }),
+        body: JSON.stringify({ name, parentId: parentId || null, collapsed: false, toolIds: [] }),
       });
       if (!res.ok) throw new Error('Failed to create category');
       return res.json() as Promise<Category>;
@@ -535,8 +617,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     deleteTool: async (id: string) => {
       await deleteToolMutation.mutateAsync(id);
     },
-    createCategory: async (name: string) => {
-      await createCategoryMutation.mutateAsync(name);
+    createCategory: async (name: string, parentId?: string | null) => {
+      await createCategoryMutation.mutateAsync({ name, parentId });
     },
     updateCategory: async (id: string, updates: Partial<Category>) => {
       await updateCategoryMutation.mutateAsync({ id, updates });
